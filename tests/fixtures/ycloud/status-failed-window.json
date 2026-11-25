@@ -1,0 +1,1 @@
+{"id":"evt_st_1","type":"whatsapp.message.updated","whatsappMessage":{"id":"ycl_msg_1","wamid":"wamid.out1","from":"+5491100000000","to":"+5491155550001","type":"text","status":"failed","externalId":"8f6c3a5e-0000-4000-8000-000000000001","errorCode":"131047","errorMessage":"Re-engagement message"}}

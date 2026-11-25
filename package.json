@@ -1,0 +1,54 @@
+{
+  "name": "agente-ventas-whatsapp",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "user:invite": "tsx --env-file=.env.local scripts/invite-user.ts",
+    "db:test": "vitest run tests/db",
+    "typecheck": "next typegen && tsc --noEmit",
+    "catalog:import": "tsx --env-file=.env.local scripts/import-products.ts",
+    "cotizador:login": "npm run login -w @agente-ventas/cotizador-mcp",
+    "cotizador:logout": "npm run logout -w @agente-ventas/cotizador-mcp",
+    "cotizador:typecheck": "npm run typecheck -w @agente-ventas/cotizador-mcp",
+    "seed:pedidos": "tsx --env-file=.env.local scripts/seed-pedidos.ts",
+    "ycloud:connect": "tsx --env-file=.env.local scripts/connect-ycloud.ts",
+    "jobs:dev": "tsx --env-file=.env.local scripts/jobs-dev.ts",
+    "vault:setup": "tsx --env-file=.env.local scripts/setup-vault.ts",
+    "vercel:env": "tsx --env-file=.env.local scripts/vercel-env.ts"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "read-excel-file": "^9.3.20",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "@electric-sql/pglite-pgvector": "^0.0.18",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "ctx7": "^0.12.2",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "supabase": "^3.2.0",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.1"
+  },
+  "workspaces": [
+    "mcp/*"
+  ]
+}

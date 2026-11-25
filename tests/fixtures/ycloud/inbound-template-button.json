@@ -1,0 +1,1 @@
+{"id":"evt_tbtn_1","type":"whatsapp.inbound_message.received","whatsappInboundMessage":{"id":"63f8a4","wamid":"wamid.tbtn1","from":"+5491155550001","to":"+5491100000000","type":"button","button":{"payload":"ver_presupuesto","text":"Ver presupuesto"}}}

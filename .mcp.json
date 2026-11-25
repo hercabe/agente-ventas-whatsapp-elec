@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "cotizador": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["tsx", "mcp/cotizador/src/index.ts"]
+    },
+    "supabase": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp"
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp/oauth"
+    }
+  }
+}

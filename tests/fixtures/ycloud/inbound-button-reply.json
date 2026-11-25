@@ -1,0 +1,1 @@
+{"id":"evt_btn_1","type":"whatsapp.inbound_message.received","whatsappInboundMessage":{"id":"63f8a3","wamid":"wamid.btn1","from":"+5491155550001","to":"+5491100000000","type":"interactive","interactive":{"type":"button_reply","button_reply":{"id":"tipo:electricista","title":"Electricista"}},"context":{"from":"+5491100000000","id":"wamid.question1"}}}

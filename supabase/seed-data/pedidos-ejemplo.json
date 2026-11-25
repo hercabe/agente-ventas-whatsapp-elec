@@ -1,0 +1,37 @@
+[
+  {
+    "telefono": "+5491155550001",
+    "nombre": "Juan Pérez",
+    "tipo_cliente": "electricista",
+    "texto": "hola necesito presupuesto: 100 m cable 2,5 celeste, 2 térmicas 2x20, 1 disyuntor 40, 20 cajitas rectangulares",
+    "renglones": [
+      { "texto_cliente": "100 m cable 2,5 celeste", "cantidad": 100, "unidad": "m" },
+      { "texto_cliente": "térmicas 2x20", "cantidad": 2 },
+      { "texto_cliente": "disyuntor 40", "cantidad": 1 },
+      { "texto_cliente": "cajitas rectangulares", "cantidad": 20 }
+    ]
+  },
+  {
+    "telefono": "+5491155550002",
+    "nombre": "Constructora Sur",
+    "tipo_cliente": "empresa",
+    "razon_social": "Constructora Sur SRL",
+    "texto": "Buenas, cotizar 50 m corrugado 3/4, 10 tomas dobles, 10 llaves de un punto y 3 rollos de cable de 2.5 azul claro",
+    "renglones": [
+      { "texto_cliente": "corrugado 3/4", "cantidad": 50, "unidad": "m" },
+      { "texto_cliente": "tomas dobles", "cantidad": 10 },
+      { "texto_cliente": "llaves de un punto", "cantidad": 10 },
+      { "texto_cliente": "rollos de cable de 2.5 azul claro", "cantidad": 3, "unidad": "rollo" }
+    ]
+  },
+  {
+    "telefono": "+5491155550003",
+    "nombre": "María",
+    "tipo_cliente": "consumidor_final",
+    "texto": "hola! quiero saber cuanto me sale una térmica de 16 y un caño para la cocina",
+    "renglones": [
+      { "texto_cliente": "térmica de 16", "cantidad": 1 },
+      { "texto_cliente": "caño", "cantidad": 1, "notas": "para la cocina" }
+    ]
+  }
+]

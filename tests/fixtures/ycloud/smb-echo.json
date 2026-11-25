@@ -1,0 +1,1 @@
+{"id":"evt_echo_1","type":"whatsapp.smb.message.echoes","whatsappMessage":{"id":"ycl_echo_1","wamid":"wamid.echo1","from":"+5491100000000","to":"+5491155550001","type":"text","text":{"body":"te llamo en 5"},"status":"sent","sendTime":"2026-11-22T15:10:00.000Z"}}

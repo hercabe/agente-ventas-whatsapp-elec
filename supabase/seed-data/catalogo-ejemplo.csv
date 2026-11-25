@@ -1,0 +1,15 @@
+codigo;descripcion;marca;rubro;unidad;multiplo;stock;costo
+CU25CE;Cable unipolar 2,5 mm² celeste;Prysmian;Cables;metro;100;1200;980,50
+CU25RO;Cable unipolar 2,5 mm² rojo;Prysmian;Cables;metro;100;800;980,50
+CU15CE;Cable unipolar 1,5 mm² celeste;Prysmian;Cables;metro;100;600;640,00
+CU4VA;Cable unipolar 4 mm² verde-amarillo;Prysmian;Cables;metro;100;300;1520,00
+TM2X20C;Interruptor termomagnético bipolar 20 A curva C;Schneider;Protecciones;unidad;1;0;18500,00
+TM2X20CS;Interruptor termomagnético bipolar 20 A curva C;Sica;Protecciones;unidad;1;14;12900,00
+TM1X16C;Interruptor termomagnético unipolar 16 A curva C;Sica;Protecciones;unidad;1;40;6200,00
+DIF2X40;Interruptor diferencial bipolar 40 A 30 mA;Schneider;Protecciones;unidad;1;6;41000,00
+CAJEMB;Caja de embutir rectangular 5x10;Genrod;Cajas;unidad;1;500;210,00
+CAJOCT;Caja de embutir octogonal grande;Genrod;Cajas;unidad;1;220;390,00
+CORR34;Caño corrugado 3/4" blanco;Tubelectric;Canalización;metro;25;900;160,00
+CORR78;Caño corrugado 7/8" blanco;Tubelectric;Canalización;metro;25;400;210,00
+TOMA2P;Toma doble 2P+T 10 A blanco;Cambre;Llaves y tomas;unidad;1;150;2900,00
+LLAV1P;Módulo llave de un punto blanco;Cambre;Llaves y tomas;unidad;1;300;1650,00

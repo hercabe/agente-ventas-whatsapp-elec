@@ -1,0 +1,18 @@
+{
+  "name": "@agente-ventas/cotizador-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP 'cotizador': mesa de cotización para Claude Code con tools acotadas sobre stock/costo (sin SQL libre).",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "login": "tsx src/auth/login-cli.ts",
+    "logout": "tsx src/auth/login-cli.ts --logout",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@supabase/supabase-js": "^2.119.2",
+    "zod": "^4.6.7"
+  }
+}
