@@ -13,7 +13,7 @@ import { StagePanel } from "./stage-panel";
 export default function PresupuestoPage({ params }: PageProps<"/presupuestos/[id]">) {
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/pedidos" className="text-sm text-zinc-500 hover:underline">← Pedidos</Link>
+      <Link href="/cotizador" className="text-sm text-zinc-500 hover:underline">← Cotizador</Link>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando presupuesto…</p>}>
         <Detalle params={params} />
       </Suspense>

@@ -1,17 +1,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { getMembership } from "@/lib/auth";
+import { getMembership, hasRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/format";
-import { Badge, Card, EstadoBadge, REQUEST_ESTADO, TIPO_CLIENTE, timeAgo } from "@/components/ui";
+import { Badge, btn, Card, EstadoBadge, REQUEST_ESTADO, TIPO_CLIENTE, timeAgo } from "@/components/ui";
 
-export default function PedidosPage() {
+export default function CotizadorPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">Pedidos</h1>
+        <h1 className="text-2xl font-semibold">Cotizador</h1>
         <p className="text-sm text-zinc-500">
-          Los pedidos se cotizan en Claude Code con <code className="font-mono">/cotizar</code>; los listos se aprueban acá.
+          Elegí un pedido y tocá <strong>Cotizar</strong>: la IA te propone los productos de tu stock (con las opciones de cada marca) y vos decidís. Los listos se aprueban acá.
         </p>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Cargando…</p>}>
@@ -31,7 +31,7 @@ async function PedidosContent() {
   const [{ data: requests }, { data: listos }] = await Promise.all([
     supabase
       .from("quote_requests")
-      .select("id, estado, renglones, recibido_at, indicaciones_cambio, tomado_at, contacts(nombre, razon_social, tipo_cliente)")
+      .select("id, estado, renglones, recibido_at, indicaciones_cambio, tomado_at, contacts(nombre, razon_social, tipo_cliente), cotizador_sessions(estado)")
       .eq("workspace_id", m.workspaceId)
       .in("estado", ["pendiente_cotizar", "en_cotizacion"])
       .order("recibido_at", { ascending: true }),
@@ -43,29 +43,35 @@ async function PedidosContent() {
       .order("updated_at", { ascending: true }),
   ]);
 
+  const canQuote = hasRole(m, ["admin", "vendedor"]);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title={`Por cotizar (${requests?.length ?? 0})`}>
+      <Card title={`Por cotizar (${requests?.length ?? 0}) · los más antiguos primero`}>
         <ul className="flex flex-col divide-y divide-zinc-100 dark:divide-zinc-800">
           {(requests ?? []).map((r) => {
             const c = one(r.contacts as Contact | Contact[] | null);
             const renglones = r.renglones as { texto_cliente: string }[];
+            const enCurso = ((r.cotizador_sessions as { estado: string }[] | null) ?? []).some((x) => x.estado === "abierta");
             return (
-              <li key={r.id} className="flex flex-col gap-1 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{c?.razon_social ?? c?.nombre ?? "Sin nombre"}</span>
-                  <EstadoBadge map={REQUEST_ESTADO} estado={r.estado} />
+              <li key={r.id} className="flex items-start justify-between gap-3 py-3">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{c?.razon_social ?? c?.nombre ?? "Sin nombre"}</span>
+                    <EstadoBadge map={REQUEST_ESTADO} estado={r.estado} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                    {c?.tipo_cliente && <Badge>{TIPO_CLIENTE[c.tipo_cliente]}</Badge>}
+                    <span>{renglones.length} renglones</span>
+                    <span>· recibido {timeAgo(r.recibido_at)}</span>
+                    {r.indicaciones_cambio && <Badge tone="violet">Con cambios pedidos</Badge>}
+                  </div>
+                  <p className="line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">{renglones.map((x) => x.texto_cliente).join(" · ")}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                  {c?.tipo_cliente && <Badge>{TIPO_CLIENTE[c.tipo_cliente]}</Badge>}
-                  <span>{renglones.length} renglones</span>
-                  <span>· recibido {timeAgo(r.recibido_at)}</span>
-                  {r.indicaciones_cambio && <Badge tone="violet">Con cambios pedidos</Badge>}
-                </div>
-                <p className="line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">
-                  {renglones.map((x) => x.texto_cliente).join(" · ")}
-                </p>
-                <code className="text-xs text-zinc-400">/cotizar {r.id}</code>
+                {canQuote && (
+                  <Link href={`/cotizador/${r.id}`} className={`${btn.primary} shrink-0`}>
+                    {enCurso ? "Continuar" : "Cotizar"}
+                  </Link>
+                )}
               </li>
             );
           })}

@@ -91,6 +91,10 @@ describe("mensajería", () => {
     const outbox = await asUser(db, viewer, (tx) => tx.query("select id from outbound_messages"));
     expect(outbox.rows).toHaveLength(0);
     expect(await expectError(asUser(db, viewer, (tx) => tx.query("select webhook_secret_sealed from whatsapp_channels")))).toMatch(/permission denied/);
+    // El nombre corto del número sí se lee (lo muestra el inbox), pero no se escribe directo.
+    const ch = await asUser(db, viewer, (tx) => tx.query("select phone_e164, alias from whatsapp_channels"));
+    expect(ch.rows).toHaveLength(1);
+    expect(await expectError(asUser(db, viewer, (tx) => tx.query("update whatsapp_channels set alias = 'x'")))).toMatch(/permission denied/);
     expect(
       await expectError(asUser(db, viewer, (tx) => tx.query("select * from ingest_whatsapp_inbound($1, 'x', 'x', '{}', '{}')", [channel]))),
     ).toMatch(/permission denied/);

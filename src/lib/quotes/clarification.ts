@@ -17,7 +17,13 @@ export async function handleClarificationSend(admin: SupabaseClient, payload: { 
   const req = (Array.isArray(c.quote_requests) ? c.quote_requests[0] : c.quote_requests) as { conversation_id: string | null; contact_id: string; contacts: { nombre: string | null } | { nombre: string | null }[] } | null;
   let conversationId = req?.conversation_id ?? null;
   if (!conversationId && req) {
-    const { data: conv } = await admin.from("conversations").select("id").eq("contact_id", req.contact_id).limit(1).maybeSingle();
+    const { data: conv } = await admin
+      .from("conversations")
+      .select("id")
+      .eq("contact_id", req.contact_id)
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
     conversationId = conv?.id ?? null;
   }
   if (!conversationId) {

@@ -8,7 +8,7 @@ const NAV = [
   { href: "/dashboard", label: "Inicio" },
   { href: "/inbox", label: "Inbox" },
   { href: "/clientes", label: "Clientes" },
-  { href: "/pedidos", label: "Pedidos" },
+  { href: "/cotizador", label: "Cotizador" },
   { href: "/presupuestos", label: "Presupuestos" },
   { href: "/catalogo", label: "Catálogo" },
   { href: "/equivalencias", label: "Aprendizaje" },

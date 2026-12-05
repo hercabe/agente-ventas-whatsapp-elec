@@ -104,6 +104,7 @@ export async function saveAgentSettings(_: SettingsState, fd: FormData): Promise
         model_analysis: z.string().min(3),
         model_vision: z.string().min(3),
         model_transcription: z.string().min(3),
+        model_cotizador: z.string().default(""),
         fallbacks: z.string(),
         handoff_message: z.string().min(5).max(500),
         max_tool_steps: z.coerce.number().int().min(1).max(8),
@@ -121,6 +122,7 @@ export async function saveAgentSettings(_: SettingsState, fd: FormData): Promise
           analysis: s.model_analysis.trim(),
           vision: s.model_vision.trim(),
           transcription: s.model_transcription.trim(),
+          ...(s.model_cotizador.trim() ? { cotizador: s.model_cotizador.trim() } : {}),
           fallbacks: s.fallbacks.split(",").map((x) => x.trim()).filter(Boolean),
         },
         handoff_message: s.handoff_message,
@@ -207,6 +209,32 @@ export async function saveOpenRouterKey(_: SettingsState, fd: FormData): Promise
     await audit(admin, { workspaceId: m.workspaceId, actorId: m.id, action: "integration.connected", entity: "openrouter" });
     refresh();
     return { ok: true, message: "OpenRouter conectado." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// --- Números de WhatsApp: nombre corto para identificarlos en el inbox ---------
+const aliasSchema = z.object({ channelId: z.uuid(), alias: z.string().trim().max(40) });
+export async function saveChannelAlias(_: SettingsState, fd: FormData): Promise<SettingsState> {
+  try {
+    const m = await requireRole(["admin"]);
+    const parsed = aliasSchema.safeParse({ channelId: fd.get("channelId"), alias: fd.get("alias") ?? "" });
+    if (!parsed.success) return { ok: false, message: "El nombre puede tener hasta 40 caracteres." };
+    const { channelId, alias } = parsed.data;
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("whatsapp_channels")
+      .update({ alias: alias || null })
+      .eq("id", channelId)
+      .eq("workspace_id", m.workspaceId)
+      .select("phone_e164")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return { ok: false, message: "Número no encontrado." };
+    await audit(admin, { workspaceId: m.workspaceId, actorId: m.id, action: "channel.alias_updated", entity: "whatsapp_channel", entityId: channelId, data: { alias: alias || null } });
+    refresh();
+    return { ok: true, message: alias ? `Guardado: ${data.phone_e164} se va a ver como "${alias}".` : "Nombre borrado." };
   } catch (e) {
     return fail(e);
   }

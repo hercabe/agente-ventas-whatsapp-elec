@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // "Pedidos" pasó a llamarse "Cotizador".
+  redirects() {
+    return [{ source: "/pedidos", destination: "/cotizador", permanent: true }];
+  },
   partialPrefetching: true,
   experimental: {
     // Importación de catálogo CSV desde /catalogo. Vercel corta el body en 4,5 MB:

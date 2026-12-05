@@ -9,6 +9,8 @@ const SHARED_MODULES = [
   "src/lib/text/**/*.ts",
   "src/lib/stock/**/*.ts",
   "src/lib/agent/guardrails.ts",
+  "src/lib/quotes/price-draft.ts",
+  "src/lib/cotizador/model/**/*.ts",
 ];
 
 const eslintConfig = defineConfig([
