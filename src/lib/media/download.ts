@@ -1,23 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getIntegration } from "@/lib/integrations/store";
-import { downloadMedia } from "@/lib/ycloud/client";
+import { downloadMedia, MediaTooLargeError } from "@/lib/ycloud/client";
+import { MAX_MEDIA_BYTES, safeExtension, storageContentType } from "@/lib/media/safe-types";
 import type { JobOutcome } from "@/lib/whatsapp/deliver";
 import { enqueueJob } from "@/lib/jobs/queue";
-
-const EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "audio/ogg": "ogg",
-  "audio/mpeg": "mp3",
-  "audio/mp4": "m4a",
-  "application/pdf": "pdf",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "application/vnd.ms-excel": "xls",
-  "text/csv": "csv",
-  "video/mp4": "mp4",
-};
 
 // Job "media.download": baja la media de YCloud (el link expira) y la guarda en Storage.
 export async function handleMediaDownload(admin: SupabaseClient, payload: { messageId: string }): Promise<JobOutcome> {
@@ -33,11 +20,21 @@ export async function handleMediaDownload(admin: SupabaseClient, payload: { mess
   } catch {
     // sin integración: se intenta el link firmado sin auth
   }
-  const { bytes, contentType } = await downloadMedia(String(media.ycloud_link), apiKey);
+  let downloaded: Awaited<ReturnType<typeof downloadMedia>>;
+  try {
+    downloaded = await downloadMedia(String(media.ycloud_link), apiKey, MAX_MEDIA_BYTES);
+  } catch (e) {
+    if (!(e instanceof MediaTooLargeError)) throw e;
+    // Terminal: no se guarda ni se procesa (evita gasto de IA/memoria). "failed" destraba el buffer del bot.
+    await admin.from("messages").update({ media: { ...media, status: "failed", process_error: e.message } }).eq("id", m.id);
+    return { kind: "done", result: { skipped: "too_large" } };
+  }
+  const { bytes, contentType } = downloaded;
   const mime = (media.mime as string | null) ?? contentType ?? "application/octet-stream";
-  const ext = EXT[mime.split(";")[0]] ?? (typeof media.filename === "string" && media.filename.includes(".") ? media.filename.split(".").pop() : "bin");
+  const ext = safeExtension(mime, typeof media.filename === "string" ? media.filename : null);
   const path = `${m.workspace_id}/${m.conversation_id}/${m.id}.${ext}`;
-  const { error: upErr } = await admin.storage.from("wa-media").upload(path, bytes, { contentType: mime, upsert: true });
+  // El Content-Type guardado sale de la lista blanca (HTML/SVG/etc. quedan como descarga); `mime` original se conserva en el mensaje.
+  const { error: upErr } = await admin.storage.from("wa-media").upload(path, bytes, { contentType: storageContentType(mime), upsert: true });
   if (upErr) return { kind: "retry", error: `Storage: ${upErr.message}` };
 
   await admin

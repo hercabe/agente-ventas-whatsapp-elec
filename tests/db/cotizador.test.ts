@@ -50,6 +50,12 @@ describe("marca por prefijo de código", () => {
     const z = await db.query<{ marca: string }>("select marca from products where codigo = 'ZZZ1'");
     expect(z.rows[0].marca).toBe("Genérica");
   });
+
+  it("brand_from_prefixes no se puede llamar por la API (ni siquiera un admin)", async () => {
+    for (const u of [admin, vendedor]) {
+      expect(await expectError(asUser(db, u, (tx) => tx.query("select brand_from_prefixes($1, 'JEL1')", [ws])))).toMatch(/permission denied/);
+    }
+  });
 });
 
 describe("alternativas entre marcas", () => {
