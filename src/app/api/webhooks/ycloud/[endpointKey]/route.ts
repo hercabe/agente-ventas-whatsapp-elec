@@ -6,6 +6,7 @@ import { verifyYCloudSignature } from "@/lib/ycloud/signature";
 import { normalizeYCloudEvent } from "@/lib/ycloud/normalize";
 import type { YCloudEventEnvelope } from "@/lib/ycloud/types";
 import { afterInbound } from "@/lib/whatsapp/inbound";
+import { statusFromWabaMap } from "@/lib/whatsapp/template-status";
 import "@/lib/agent/register"; // registra los hooks del bot (buffer)
 
 // Webhook de YCloud. Responde rápido (< 6 s): solo valida, persiste (RPC atómica) y encola.
@@ -90,9 +91,18 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/webhook
         break;
       }
       case "template": {
+        // Con varios números en distintas cuentas de Meta, el aviso es de UNA cuenta: se guarda su estado
+        // y `status` se recalcula combinando todas (aprobada solo si lo está en todas).
+        const [{ data: tpl }, { data: chans }] = await Promise.all([
+          admin.from("templates").select("status_by_waba").eq("workspace_id", channel.workspace_id).eq("name", e.name).eq("language", e.language).maybeSingle(),
+          admin.from("whatsapp_channels").select("ycloud_waba_id").eq("workspace_id", channel.workspace_id).eq("active", true),
+        ]);
+        const wabaIds = [...new Set((chans ?? []).map((c) => c.ycloud_waba_id).filter((x): x is string => Boolean(x)))];
+        const byWaba = { ...((tpl?.status_by_waba ?? {}) as Record<string, string>), ...(e.wabaId ? { [e.wabaId]: e.status } : {}) };
+        const status = e.wabaId && wabaIds.length > 1 ? statusFromWabaMap(byWaba, wabaIds) : e.status;
         await admin
           .from("templates")
-          .update({ status: e.status, rejection_reason: e.reason, ycloud_id: e.ycloudId, synced_at: new Date().toISOString() })
+          .update({ status, status_by_waba: byWaba, rejection_reason: e.reason, ycloud_id: e.ycloudId, synced_at: new Date().toISOString() })
           .eq("workspace_id", channel.workspace_id)
           .eq("name", e.name)
           .eq("language", e.language);

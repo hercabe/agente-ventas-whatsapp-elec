@@ -9,7 +9,7 @@ export async function recordRun(
     workspaceId: string;
     conversationId?: string | null;
     batchId?: string | null;
-    kind: "reply" | "analysis" | "vision" | "transcription" | "pdf" | "playground";
+    kind: "reply" | "analysis" | "vision" | "transcription" | "pdf" | "playground" | "cotizador";
     result?: Pick<ChatResult, "model" | "usage" | "latencyMs"> | null;
     model?: string;
     costUsd?: number | null;

@@ -44,7 +44,7 @@ export type NormalizedEvent =
       errorCode: string | null;
       errorMessage: string | null;
     }
-  | { kind: "template"; eventId: string; name: string; language: string; status: string; reason: string | null; ycloudId: string | null }
+  | { kind: "template"; eventId: string; name: string; language: string; status: string; reason: string | null; ycloudId: string | null; wabaId: string | null }
   | { kind: "ignored"; eventId: string; type: string };
 
 const MEDIA_TYPES = ["image", "audio", "video", "document", "sticker"] as const;
@@ -157,7 +157,7 @@ export function normalizeYCloudEvent(evt: YCloudEventEnvelope): NormalizedEvent 
     case "whatsapp.template.quality_updated": {
       const t = evt.whatsappTemplate;
       if (!t) break;
-      return { kind: "template", eventId: evt.id, name: t.name, language: t.language, status: t.status, reason: t.reason ?? null, ycloudId: t.id ?? null };
+      return { kind: "template", eventId: evt.id, name: t.name, language: t.language, status: t.status, reason: t.reason ?? null, ycloudId: t.id ?? null, wabaId: t.wabaId ?? null };
     }
   }
   return { kind: "ignored", eventId: evt.id, type: evt.type };

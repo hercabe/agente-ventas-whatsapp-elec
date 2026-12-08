@@ -11,6 +11,7 @@ import { Badge, TIPO_CLIENTE } from "@/components/ui";
 import { Composer } from "./composer";
 import { ConvActions } from "./conv-actions";
 import { ContactPanel } from "./contact-panel";
+import { channelLabel, one, type ChannelLike } from "@/lib/whatsapp/channel-label";
 import { MarkRead } from "./mark-read";
 
 export default function ConversationPage({ params }: PageProps<"/inbox/[conversationId]">) {
@@ -46,12 +47,13 @@ async function Conversation({ params }: { params: PageProps<"/inbox/[conversatio
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, status, ai_enabled, handoff_reason, window_expires_at, unread_count, tags, contacts(id, nombre, profile_name, phone_e164, tipo_cliente, razon_social, cuit, tags, notas)")
+    .select("id, status, ai_enabled, handoff_reason, window_expires_at, unread_count, tags, contacts(id, nombre, profile_name, phone_e164, tipo_cliente, razon_social, cuit, tags, notas), whatsapp_channels(phone_e164, display_name, alias)")
     .eq("id", conversationId)
     .eq("workspace_id", m.workspaceId)
     .maybeSingle();
   if (!conv) notFound();
   const contact = (Array.isArray(conv.contacts) ? conv.contacts[0] : conv.contacts) as Parameters<typeof ContactPanel>[0]["contact"];
+  const line = one(conv.whatsapp_channels as ChannelLike | ChannelLike[] | null);
 
   const [{ data: messages }, { data: quotes }, { data: templates }, { data: requests }] = await Promise.all([
     supabase.from("messages").select("id, kind, direction, source, type, text, media, media_text, interactive, status, error_message, created_at").eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(500),
@@ -96,6 +98,11 @@ async function Conversation({ params }: { params: PageProps<"/inbox/[conversatio
                 {STATUS_LABEL[conv.status as ConvStatus] ?? conv.status}{conv.ai_enabled ? " · IA on" : " · IA off"}
               </Badge>
               <WindowBadge expiresAt={conv.window_expires_at} />
+              {line && (
+                <span title={`Número del negocio: ${line.phone_e164}`}>
+                  Escribió a: <span className="font-medium text-zinc-700 dark:text-zinc-300">{channelLabel(line)}</span>
+                </span>
+              )}
             </span>
           </div>
           {canWrite && <ConvActions conversationId={conversationId} status={conv.status} aiEnabled={conv.ai_enabled} />}
@@ -107,7 +114,7 @@ async function Conversation({ params }: { params: PageProps<"/inbox/[conversatio
         {(requests ?? []).map((r) => (
           <p key={r.id} className="bg-blue-50 px-4 py-1 text-xs text-blue-900 dark:bg-blue-950 dark:text-blue-200">
             Pedido {r.estado.replace("_", " ")} · {(r.renglones as unknown[]).length} renglones ·{" "}
-            <Link href="/pedidos" className="underline">ver pedidos</Link>
+            <Link href={`/cotizador/${r.id}`} className="underline">cotizar</Link>
           </p>
         ))}
 

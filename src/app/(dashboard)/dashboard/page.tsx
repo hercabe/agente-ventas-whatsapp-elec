@@ -48,7 +48,7 @@ async function Content() {
     { done: productos > 0, label: `Stock y costos (${productos} productos)`, href: "/catalogo" },
     { done: connected.has("ycloud") && channels > 0, label: "Conectar WhatsApp (YCloud) + número", href: "/settings/integraciones" },
     { done: connected.has("openrouter"), label: "OpenRouter (IA del bot)", href: "/settings/integraciones" },
-    { done: mcpUse > 0, label: "Mesa de cotización en Claude Code (npm run cotizador:login → /cotizar)", href: "/pedidos" },
+    { done: mcpUse > 0, label: "Primera cotización (pantalla Cotizador o /cotizar en Claude Code)", href: "/cotizador" },
     { done: templates > 0, label: "Template “presupuesto_listo” aprobado (envíos fuera de ventana)", href: "/settings/templates" },
   ];
   const done = steps.filter((s) => s.done).length;
@@ -63,8 +63,8 @@ async function Content() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {kpi("Pedidos por cotizar", pendientes, "/pedidos")}
-        {kpi("Listos para aprobar", listos, "/pedidos", listos ? "border-amber-300" : "")}
+        {kpi("Pedidos por cotizar", pendientes, "/cotizador")}
+        {kpi("Listos para aprobar", listos, "/cotizador", listos ? "border-amber-300" : "")}
         {kpi("Handoffs pendientes", handoffs, "/inbox", handoffs ? "border-red-300" : "")}
         {kpi("Conversaciones sin leer", noLeidas, "/inbox")}
         {isAdmin ? kpi("Costo IA (7 días)", `US$ ${costo7d.toFixed(2)}`, "/settings/logs") : kpi("Presupuestos", "Ver", "/presupuestos")}

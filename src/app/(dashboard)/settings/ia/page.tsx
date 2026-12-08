@@ -34,6 +34,7 @@ async function Content() {
           <Field label="Análisis / extracción del pedido"><input name="model_analysis" defaultValue={String(models.analysis ?? "")} className={inputCls} /></Field>
           <Field label="Visión (fotos, PDF)"><input name="model_vision" defaultValue={String(models.vision ?? "")} className={inputCls} /></Field>
           <Field label="Transcripción de audios"><input name="model_transcription" defaultValue={String(models.transcription ?? "")} className={inputCls} /></Field>
+          <Field label="Cotizador (pantalla Cotizador)" hint="Vacío = anthropic/claude-sonnet-5.5"><input name="model_cotizador" defaultValue={String(models.cotizador ?? "")} placeholder="anthropic/claude-sonnet-5.5" className={inputCls} /></Field>
           <Field label="Fallbacks (separados por coma)"><input name="fallbacks" defaultValue={Array.isArray(models.fallbacks) ? models.fallbacks.join(", ") : ""} className={inputCls} /></Field>
           <Field label="Pasos máximos de herramientas"><input name="max_tool_steps" defaultValue={String(s?.max_tool_steps ?? 4)} className={inputCls} /></Field>
         </div>

@@ -21,16 +21,19 @@ export default function InboxLayout({ children }: LayoutProps<"/inbox">) {
 async function List() {
   const m = await getMembership();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("conversations")
-    .select("id, status, ai_enabled, last_message_at, last_message_preview, last_message_direction, unread_count, tags, window_expires_at, contacts(nombre, razon_social, profile_name, phone_e164, tipo_cliente), quote_requests(estado)")
-    .eq("workspace_id", m.workspaceId)
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(300);
+  const [{ data }, { data: channels }] = await Promise.all([
+    supabase
+      .from("conversations")
+      .select("id, status, ai_enabled, last_message_at, last_message_preview, last_message_direction, unread_count, tags, window_expires_at, channel_id, contacts(nombre, razon_social, profile_name, phone_e164, tipo_cliente), quote_requests(estado)")
+      .eq("workspace_id", m.workspaceId)
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .limit(300),
+    supabase.from("whatsapp_channels").select("id, phone_e164, display_name, alias").eq("workspace_id", m.workspaceId).order("created_at"),
+  ]);
   return (
     <>
       <RealtimeRefresh channel={`inbox-list-${m.workspaceId}`} subscriptions={[{ table: "conversations", filter: `workspace_id=eq.${m.workspaceId}` }]} />
-      <ConversationList rows={(data ?? []) as unknown as ConversationRow[]} />
+      <ConversationList rows={(data ?? []) as unknown as ConversationRow[]} channels={channels ?? []} />
     </>
   );
 }

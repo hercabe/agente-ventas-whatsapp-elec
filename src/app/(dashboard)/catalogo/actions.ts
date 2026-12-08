@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { parseBrandPrefixes } from "@/lib/catalog/brands";
 import { mapCatalogCsv } from "@/lib/catalog/csv";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,4 +38,24 @@ export async function importCatalog(_: ImportState, formData: FormData): Promise
   }
   refresh();
   return { ok: true, filasOk, filasTotal: rows.length + errores.length, errores: errores.slice(0, 20) };
+}
+
+// --- Marcas por prefijo de código ("JEL=Jeluz") -------------------------------
+export type BrandState = { ok: boolean; message: string } | undefined;
+
+export async function saveBrandPrefixes(_: BrandState, fd: FormData): Promise<BrandState> {
+  try {
+    const m = await requireRole(["admin"]);
+    const { map, errores } = parseBrandPrefixes(String(fd.get("prefijos") ?? ""));
+    if (errores.length) return { ok: false, message: errores.join(" · ") };
+    const supabase = await createClient();
+    const { error } = await supabase.from("pricing_settings").update({ marca_prefijos: map }).eq("workspace_id", m.workspaceId);
+    if (error) throw new Error(error.message);
+    const { data: n, error: e2 } = await supabase.rpc("apply_brand_prefixes", { p_workspace: m.workspaceId });
+    if (e2) throw new Error(e2.message);
+    refresh();
+    return { ok: true, message: `Guardado. ${n ?? 0} producto(s) sin marca la recibieron ahora; los que se importen después la toman solos.` };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Error inesperado" };
+  }
 }
