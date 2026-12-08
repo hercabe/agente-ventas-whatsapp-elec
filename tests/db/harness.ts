@@ -51,6 +51,11 @@ export async function asUser<T>(
   return runAs(db, userId ? "authenticated" : "anon", userId, fn);
 }
 
+/** Como asUser pero con una sesión SIN segundo factor (JWT aal1: solo contraseña o código por email). */
+export async function asUserAal1<T>(db: PGlite, userId: string, fn: (tx: Runner) => Promise<T>): Promise<T> {
+  return runAs(db, "authenticated", userId, fn, false, "aal1");
+}
+
 /** Ejecuta `fn` como service_role (equivale a la secret key). Siempre hace rollback. */
 export async function asService<T>(db: PGlite, fn: (tx: Runner) => Promise<T>): Promise<T> {
   return runAs(db, "service_role", null, fn);
@@ -74,11 +79,13 @@ async function runAs<T>(
   userId: string | null,
   fn: (tx: Runner) => Promise<T>,
   commit = false,
+  // Por defecto las sesiones de prueba pasaron por MFA (aal2): el admin necesita aal2 (ver 20261208000300_admin_mfa.sql).
+  aal: "aal1" | "aal2" = "aal2",
 ): Promise<T> {
   let result: T | undefined;
   try {
     await db.transaction(async (tx) => {
-      const claims = JSON.stringify({ sub: userId ?? undefined, role });
+      const claims = JSON.stringify({ sub: userId ?? undefined, role, ...(userId ? { aal } : {}) });
       await tx.query("select set_config('request.jwt.claims', $1, true)", [claims]);
       await tx.exec(`set local role ${role}`);
       result = await fn(tx);

@@ -10,6 +10,7 @@ const TABS = [
   { href: "/settings/templates", label: "Templates" },
   { href: "/settings/equipo", label: "Equipo" },
   { href: "/settings/logs", label: "Logs" },
+  { href: "/auth/mfa", label: "Verificación en 2 pasos" },
 ] as const;
 
 export default function SettingsLayout({ children }: LayoutProps<"/settings">) {

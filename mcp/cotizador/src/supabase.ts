@@ -36,6 +36,17 @@ export async function resolveMembership(client: SupabaseClient): Promise<Members
   if (error) throw new Error(`No se pudo leer la membresía: ${error.message}`);
   const row = (data as { workspace_id: string; workspace_name: string; role: Role }[] | null)?.[0];
   if (!row) throw new Error("Tu usuario no pertenece a ningún workspace. Pedile al admin que te invite.");
+  if (row.role === "admin") {
+    // La base solo reconoce a un admin con sesión verificada en dos pasos (aal2).
+    const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel !== "aal2") {
+      throw new Error(
+        aal?.nextLevel === "aal2"
+          ? "Tu sesión de admin no pasó por la verificación en dos pasos. Ejecutá `npm run cotizador:login` (te pide el código de la app) y reiniciá el MCP con /mcp."
+          : "Como admin tenés que activar la verificación en dos pasos: entrá al dashboard (te lo pide al iniciar sesión), después ejecutá `npm run cotizador:login` y reiniciá el MCP con /mcp.",
+      );
+    }
+  }
   return {
     userId: userData.user.id,
     email: userData.user.email ?? null,
