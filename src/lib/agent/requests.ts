@@ -14,14 +14,15 @@ export async function registerRequestLines(
   const lines = a.lines.filter((l) => l.texto_cliente?.trim());
   const { data: open } = await admin
     .from("quote_requests")
-    .select("id, estado, renglones, adjuntos, texto_original, quotes(estado)")
+    .select("id, estado, renglones, adjuntos, texto_original, quotes(id, estado)")
     .eq("contact_id", a.contactId)
     .in("estado", ["pendiente_cotizar", "en_cotizacion", "cotizado"])
     .order("recibido_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  const quoteEstado = open ? ((Array.isArray(open.quotes) ? open.quotes[0] : open.quotes) as { estado: string } | null)?.estado : null;
+  const quote = open ? ((Array.isArray(open.quotes) ? open.quotes[0] : open.quotes) as { id: string; estado: string } | null) : null;
+  const quoteEstado = quote?.estado ?? null;
   const canAppend = open && (!quoteEstado || ["en_cotizacion", "listo_para_aprobar", "borrador"].includes(quoteEstado));
 
   if (open && canAppend) {
@@ -37,7 +38,20 @@ export async function registerRequestLines(
         texto_original: [open.texto_original, a.textoOriginal].filter(Boolean).join("\n---\n"),
       })
       .eq("id", open.id);
-    if (post) await notify(admin, a.workspaceId, "pedido.agregado", "El cliente agregó ítems a un pedido ya cotizado", open.id);
+    if (post) {
+      // El presupuesto armado (todavía sin aprobar) quedó desactualizado: el pedido vuelve a
+      // "Por cotizar" con la indicación, igual que "Pedir cambios" (y sale de "Listos para aprobar").
+      if (quote && nuevos.length) {
+        const items = nuevos.map((l) => [l.cantidad, l.unidad, l.texto_cliente].filter((x) => x !== null && x !== undefined && x !== "").join(" ")).join("; ");
+        const { error } = await admin.rpc("request_quote_changes", {
+          p_quote_id: quote.id,
+          p_indicaciones: `El cliente agregó por WhatsApp: ${items}. Sumalos al presupuesto.`,
+          p_user: null,
+        });
+        if (error) console.error("[requests] request_quote_changes:", error.message);
+      }
+      await notify(admin, a.workspaceId, "pedido.agregado", "El cliente agregó ítems a un pedido ya cotizado: vuelve a Por cotizar", open.id);
+    }
     return { requestId: open.id, created: false, added: nuevos.length, postCotizacion: post };
   }
 
