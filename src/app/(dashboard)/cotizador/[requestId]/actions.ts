@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { checkBotOutput } from "@/lib/agent/guardrails";
 import { ForbiddenError, requireRole } from "@/lib/auth";
-import { loadRequestCtx } from "@/lib/cotizador/context";
+import { anexarKits, loadRequestCtx } from "@/lib/cotizador/context";
 import { buscarOpciones, chatTurn, generarPropuesta, llmEnv } from "@/lib/cotizador/engine";
 import { applyOps, type Op } from "@/lib/cotizador/model/ops";
 import type { ChatMsg, Opcion, Propuesta } from "@/lib/cotizador/model/types";
@@ -77,6 +77,7 @@ export async function generarAction(requestId: string, rehacer = false): Promise
       cost += t.cost;
       chat.push({ role: "user", at: now(), text: msg }, { role: "assistant", at: now(), text: t.respuesta, cambios: t.cambios });
     }
+    propuesta = await anexarKits(client, m.workspaceId, propuesta);
 
     const row = { propuesta, chat, costo_ia_usd: Number(existing?.costo_ia_usd ?? 0) + cost };
     const q = existing
@@ -94,18 +95,29 @@ export async function generarAction(requestId: string, rehacer = false): Promise
 export async function opsAction(sessionId: string, ops: Op[]): Promise<Result<{ propuesta: Propuesta; errores: string[] }>> {
   try {
     const { m, client, s } = await loadSession(sessionId);
-    // Las opciones agregadas a mano se recargan del catálogo (stock y costo reales, no los del navegador).
-    const nuevos = ops.flatMap((o) => (o.op === "agregar_opcion" ? [o.opcion.codigo] : []));
+    // Las opciones agregadas a mano (y los adicionales) se recargan del catálogo:
+    // stock y costo reales, no los del navegador.
+    const nuevos = ops.flatMap((o) => (o.op === "agregar_opcion" || o.op === "agregar_adicional" ? [o.opcion.codigo] : []));
     const reales = new Map((await new CatalogoCotizador(client, m.workspaceId).opciones(nuevos, "manual")).map((o) => [o.codigo, o]));
     const safe = ops.flatMap((o): Op[] => {
-      if (o.op !== "agregar_opcion") return o.op === "agregar_renglon" ? [] : [o];
+      if (o.op === "agregar_renglon") return [];
+      if (o.op === "agregar_adicional") {
+        const real = reales.get(o.opcion.codigo);
+        const kit = o.kit_id === null ? null : uuid.safeParse(o.kit_id).success ? o.kit_id : null;
+        return real ? [{ ...o, kit_id: kit, opcion: { ...real, origen: kit ? "kit" : "manual" } }] : [];
+      }
+      if (o.op !== "agregar_opcion") return [o];
       const real = reales.get(o.opcion.codigo);
       return real ? [{ ...o, opcion: real }] : [];
     });
     const res = applyOps(s.propuesta, safe);
-    const { error } = await client.from("cotizador_sessions").update({ propuesta: res.propuesta }).eq("id", s.id);
+    // Elegir/agregar/descartar opciones cambia qué kits aplican.
+    const propuesta = safe.some((o) => ["elegir", "agregar_opcion", "descartar_opcion", "agregar_adicional", "quitar_adicional", "quitar", "restaurar"].includes(o.op))
+      ? await anexarKits(client, m.workspaceId, res.propuesta)
+      : res.propuesta;
+    const { error } = await client.from("cotizador_sessions").update({ propuesta }).eq("id", s.id);
     if (error) throw new Error(error.message);
-    return { ok: true, data: { propuesta: res.propuesta, errores: res.errores } };
+    return { ok: true, data: { propuesta, errores: res.errores } };
   } catch (e) {
     return fail(e);
   }
@@ -128,6 +140,7 @@ export async function chatAction(sessionId: string, mensaje: string): Promise<Re
     const ctx = await loadRequestCtx(client, m.workspaceId, s.quote_request_id);
     const env = await llmEnv(createAdminClient(), m.workspaceId);
     const t = await chatTurn(env, client, ctx, s.propuesta, s.chat, text);
+    const propuesta = await anexarKits(client, m.workspaceId, t.propuesta);
     let regla: string | null = null;
     if (t.reglaPropuesta) {
       const { error } = await client.rpc("propose_rule", { p_workspace: m.workspaceId, p_regla: t.reglaPropuesta, p_categoria: null });
@@ -136,12 +149,12 @@ export async function chatAction(sessionId: string, mensaje: string): Promise<Re
     const chat: ChatMsg[] = [
       ...s.chat,
       { role: "user", at: now(), text },
-      { role: "assistant", at: now(), text: t.respuesta + (regla ? `\n\n📌 Propuse la regla "${regla}": queda pendiente hasta que un admin la acepte en Aprendizaje.` : ""), cambios: t.cambios },
+      { role: "assistant", at: now(), text: t.respuesta + (regla ? `\n\n📌 Propuse la regla "${regla}": queda pendiente hasta que un admin la acepte en Aprendizaje técnico → Reglas del rubro.` : ""), cambios: t.cambios },
     ];
     const costo = Number(s.costo_ia_usd) + t.cost;
-    const { error } = await client.from("cotizador_sessions").update({ propuesta: t.propuesta, chat, costo_ia_usd: costo }).eq("id", s.id);
+    const { error } = await client.from("cotizador_sessions").update({ propuesta, chat, costo_ia_usd: costo }).eq("id", s.id);
     if (error) throw new Error(error.message);
-    return { ok: true, data: { id: s.id, propuesta: t.propuesta, chat, costoIaUsd: costo, reglaPropuesta: regla } };
+    return { ok: true, data: { id: s.id, propuesta, chat, costoIaUsd: costo, reglaPropuesta: regla } };
   } catch (e) {
     return fail(e);
   }

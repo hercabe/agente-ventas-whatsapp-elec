@@ -4,7 +4,7 @@
 export type Confianza = "alta" | "media" | "baja";
 
 /** De dónde salió una opción: ayuda al humano a confiar (o no) en ella. */
-export type OrigenOpcion = "aprendido" | "alternativa" | "busqueda" | "anterior" | "manual";
+export type OrigenOpcion = "aprendido" | "alternativa" | "busqueda" | "anterior" | "manual" | "kit";
 
 export type Opcion = {
   product_id: string;
@@ -43,6 +43,27 @@ export type Renglon = {
   confianza: Confianza;
   dudas: string | null;
   quitado: boolean;
+  /**
+   * Precio unitario NETO (sin IVA) fijado a mano por el humano. Pisa la lista elegida
+   * solo para este renglón. null/ausente = precio de la lista. Nunca lo pone la IA.
+   */
+  precio_manual?: number | null;
+  /** Renglón agregado como adicional (kit/combo) de otro renglón: id del renglón base. */
+  adicional_de?: string | null;
+  /** Kit que originó el adicional (null = lo agregó el humano a mano → se aprende). */
+  kit_id?: string | null;
+  /** Sugerencias de kits/combos para este renglón (las calcula el servidor). */
+  kits?: SugerenciaKit[];
+};
+
+/** Producto que un kit sugiere agregar cuando se pide el renglón base. */
+export type SugerenciaKit = {
+  kit_id: string;
+  kit_nombre: string;
+  /** Cantidad por cada unidad del renglón base. */
+  cantidad_por_unidad: number;
+  opcion: Opcion;
+  nota: string | null;
 };
 
 export type Propuesta = {

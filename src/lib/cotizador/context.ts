@@ -4,7 +4,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SupabaseStockProvider } from "@/lib/stock/supabase-provider";
 import { normalizeCustomerText } from "@/lib/text/normalize";
-import type { Opcion, OrigenOpcion } from "./model/types";
+import { sugerirKits, type KitDef } from "./model/kits";
+import type { Opcion, OrigenOpcion, Propuesta } from "./model/types";
 
 export type RenglonPedido = { id: string; texto_cliente: string; cantidad: number | null; unidad: string | null; notas: string | null };
 
@@ -93,7 +94,7 @@ export async function loadRequestCtx(client: SupabaseClient, workspaceId: string
 // Opciones (candidatos) para un renglón: memoria aprendida + alternativas
 // confirmadas entre marcas + búsqueda en el catálogo, con stock y costo.
 // ---------------------------------------------------------------------------
-const ORIGEN_RANK: Record<OrigenOpcion, number> = { aprendido: 0, anterior: 1, alternativa: 2, manual: 3, busqueda: 4 };
+const ORIGEN_RANK: Record<OrigenOpcion, number> = { aprendido: 0, anterior: 1, alternativa: 2, manual: 3, kit: 4, busqueda: 5 };
 
 type Cand = { product_id: string; codigo: string; origen: OrigenOpcion; aprendido: number };
 
@@ -123,7 +124,7 @@ export class CatalogoCotizador {
       p_workspace: this.workspaceId,
       p_texto: normalizeCustomerText(args.texto),
       p_contact_id: args.contactId,
-      p_limit: 6,
+      p_limit: 12,
     });
     for (const e of (eq ?? []) as { product_id: string; codigo: string; confirmaciones: number; correcciones: number }[]) {
       const score = Number(e.confirmaciones) - Number(e.correcciones);
@@ -215,4 +216,50 @@ export class CatalogoCotizador {
     }
     return this.costoViejoDias;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Kits / combos: sugerencias de adicionales por renglón (Aprendizaje técnico → Kits).
+// ---------------------------------------------------------------------------
+type KitRow = {
+  id: string;
+  nombre: string;
+  disparador_texto: string | null;
+  disparador_product_id: string | null;
+  product_kit_items: { product_id: string; cantidad: number | string; nota: string | null; orden: number; products: { codigo: string } | { codigo: string }[] | null }[];
+};
+
+export async function cargarKits(client: SupabaseClient, workspaceId: string): Promise<KitDef[]> {
+  const { data, error } = await client
+    .from("product_kits")
+    .select("id, nombre, disparador_texto, disparador_product_id, product_kit_items(product_id, cantidad, nota, orden, products(codigo))")
+    .eq("workspace_id", workspaceId)
+    .eq("activo", true)
+    .order("usos", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as KitRow[]).map((k) => ({
+    id: k.id,
+    nombre: k.nombre,
+    disparador_texto: k.disparador_texto,
+    disparador_product_id: k.disparador_product_id,
+    items: [...k.product_kit_items]
+      .sort((a, b) => a.orden - b.orden)
+      .flatMap((it) => {
+        const codigo = one(it.products)?.codigo;
+        return codigo ? [{ product_id: it.product_id, codigo, cantidad: Number(it.cantidad), nota: it.nota }] : [];
+      }),
+  }));
+}
+
+/** Recalcula las sugerencias de kits de la propuesta con stock y costo actuales. */
+export async function anexarKits(client: SupabaseClient, workspaceId: string, p: Propuesta): Promise<Propuesta> {
+  const kits = await cargarKits(client, workspaceId);
+  if (!kits.length) return p.renglones.some((r) => r.kits?.length) ? sugerirKits(p, [], new Map()) : p;
+  const codigos = [...new Set(kits.flatMap((k) => k.items.map((i) => i.codigo)))];
+  // Solo los productos de kits que aplican a algún renglón (evita leer todo el catálogo de kits).
+  const preliminar = sugerirKits(p, kits, new Map(codigos.map((c) => [c, { codigo: c } as Opcion])));
+  const usados = [...new Set(preliminar.renglones.flatMap((r) => (r.kits ?? []).map((k) => k.opcion.codigo)))];
+  const opciones = await new CatalogoCotizador(client, workspaceId).opciones(usados, "kit");
+  return sugerirKits(p, kits, new Map(opciones.map((o) => [o.codigo, o])));
 }

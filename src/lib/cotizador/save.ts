@@ -5,7 +5,7 @@ import "server-only";
 //  * Aprendizaje: alternativas entre marcas confirmadas/descartadas (register_alternatives).
 //    La memoria texto→producto se aprende al APROBAR (apply_learning compara propuesto vs elegido).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Redondeo } from "@/lib/pricing";
+import { precioManualADisplay, type Redondeo } from "@/lib/pricing";
 import { priceDraft, type DraftItemInput } from "@/lib/quotes/price-draft";
 import { SupabaseStockProvider } from "@/lib/stock/supabase-provider";
 import { lineasCotizables, pendientes } from "./model/ops";
@@ -40,16 +40,19 @@ const ORIGEN_ITEM: Record<OrigenOpcion, DraftItemInput["origen"]> = {
   anterior: "busqueda",
   busqueda: "busqueda",
   manual: "manual",
+  kit: "regla",
 };
 
-export function draftItems(p: Propuesta): DraftItemInput[] {
+export function draftItems(p: Propuesta, iva: { ivaModo: "mas_iva" | "iva_incluido"; ivaPct: number }): DraftItemInput[] {
   return lineasCotizables(p).map((r) => {
     const o = r.opciones.find((x) => x.codigo === r.elegido)!;
     return {
       codigo: r.elegido!,
       cantidad: r.cantidad,
       renglon_id: r.id,
-      renglon_cliente: r.texto_cliente,
+      // Los adicionales (kits) no son texto del cliente: sin texto no se aprenden como equivalencia.
+      ...(r.adicional_de ? {} : { renglon_cliente: r.texto_cliente }),
+      ...(r.precio_manual != null ? { precio_unitario_manual: precioManualADisplay(r.precio_manual, iva.ivaModo, iva.ivaPct) } : {}),
       ...(r.recomendado && r.recomendado !== r.elegido ? { propuesto_codigo: r.recomendado } : {}),
       confianza: r.confianza,
       origen: ORIGEN_ITEM[o.origen],
@@ -64,10 +67,9 @@ export async function guardarBorrador(
 ) {
   const faltan = pendientes(args.propuesta);
   if (faltan.length) throw new Error(`Falta elegir producto: ${faltan.join("; ")}. Elegí uno o quitá el renglón.`);
-  const items = draftItems(args.propuesta);
-  if (!items.length) throw new Error("No hay ítems para cotizar");
-
   const { ctx, validezDias } = await pricingContext(client, args.workspaceId, args.choice);
+  const items = draftItems(args.propuesta, ctx);
+  if (!items.length) throw new Error("No hay ítems para cotizar");
   const provider = new SupabaseStockProvider(client, args.workspaceId);
   const codigos = [...new Set(items.flatMap((i) => [i.codigo, i.propuesto_codigo].filter((x): x is string => Boolean(x))))];
   const [productos, costos, stock] = await Promise.all([provider.porCodigos(codigos), provider.costo(codigos), provider.stock(codigos)]);
@@ -97,6 +99,23 @@ export async function guardarBorrador(
   const learnErrors: string[] = [];
   for (const l of learn) {
     const { error: e } = await client.rpc("register_alternatives", { p_workspace: args.workspaceId, p_base: l.base, p_confirmados: l.confirmados, p_descartados: l.descartados });
+    if (e) learnErrors.push(e.message);
+  }
+
+  // Kits / combos: cada adicional que quedó en el presupuesto se recuerda para el producto base.
+  const porId = new Map(args.propuesta.renglones.map((r) => [r.id, r]));
+  for (const r of lineasCotizables(args.propuesta)) {
+    const base = r.adicional_de ? porId.get(r.adicional_de) : undefined;
+    const baseProd = base && !base.quitado ? base.opciones.find((o) => o.codigo === base.elegido) : undefined;
+    const item = r.opciones.find((o) => o.codigo === r.elegido);
+    if (!base || !baseProd || !item) continue;
+    const { error: e } = await client.rpc("learn_kit_item", {
+      p_workspace: args.workspaceId,
+      p_base_product: baseProd.product_id,
+      p_item_product: item.product_id,
+      p_cantidad: Math.round((r.cantidad / base.cantidad) * 1000) / 1000,
+      p_kit_id: r.kit_id ?? null,
+    });
     if (e) learnErrors.push(e.message);
   }
 

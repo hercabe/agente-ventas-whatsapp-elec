@@ -165,6 +165,21 @@ export function calcularPresupuesto(input: PricingInput): PricingResult {
   };
 }
 
+/**
+ * Precio fijado a mano: se guarda NETO (sin IVA) para no depender del modo de IVA
+ * elegido. Estas dos funciones lo pasan a/desde la base que ve el cliente, que es
+ * la que espera `precioUnitarioManual`.
+ */
+export function precioManualADisplay(netoUnitario: number, ivaModo: IvaModo, ivaPct: number): number {
+  const factor = ivaModo === "iva_incluido" ? 1 + ivaPct / 100 : 1;
+  return fromCents(Math.round(netoUnitario * 100 * factor));
+}
+
+export function precioDisplayANeto(displayUnitario: number, ivaModo: IvaModo, ivaPct: number): number {
+  // Sin redondear a centavos: así display → neto → display vuelve exacto.
+  return ivaModo === "iva_incluido" ? displayUnitario / (1 + ivaPct / 100) : displayUnitario;
+}
+
 /** Margen sobre venta equivalente a un markup sobre costo (para mostrar ambos en la UI). */
 export function markupToMargenPct(markupPct: number): number {
   return Math.round((markupPct / (100 + markupPct)) * 10_000) / 100;

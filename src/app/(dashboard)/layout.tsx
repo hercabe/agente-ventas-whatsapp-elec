@@ -11,7 +11,7 @@ const NAV = [
   { href: "/cotizador", label: "Cotizador" },
   { href: "/presupuestos", label: "Presupuestos" },
   { href: "/catalogo", label: "Catálogo" },
-  { href: "/equivalencias", label: "Aprendizaje" },
+  { href: "/aprendizaje", label: "Aprendizaje técnico" },
   { href: "/settings", label: "Configuración" },
 ] as const;
 

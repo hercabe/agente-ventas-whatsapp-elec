@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatMoney, todayAr } from "@/lib/format";
 import { normalizeSearchText } from "@/lib/text/normalize";
 import { CLIENT_ESTADO, EstadoBadge, TIPO_CLIENTE, timeAgo } from "@/components/ui";
+import { LiveSearch } from "./live-search";
 
 const PAGE_SIZE = 50;
 
@@ -108,12 +109,7 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/clientes">["s
       </nav>
 
       <form action="/clientes" className="flex flex-wrap items-end gap-2 text-sm">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Buscar por nombre, razón social, teléfono o CUIT"
-          className="min-w-64 flex-1 rounded-md border border-zinc-300 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
-        />
+        <LiveSearch q={q} params={{ estado, tipo, seg }} />
         <select name="estado" defaultValue={estado} className={selectCls}>
           <option value="">Todos los estados</option>
           {Object.entries(CLIENT_ESTADO).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}

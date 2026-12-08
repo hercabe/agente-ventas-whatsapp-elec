@@ -3,10 +3,12 @@
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui";
 import { formatMoney, formatNumber } from "@/lib/format";
-import type { Op } from "@/lib/cotizador/model/ops";
+import { cantidadAdicional } from "@/lib/cotizador/model/kits";
+import { adicionalId, type Op } from "@/lib/cotizador/model/ops";
 import { cotizable, etiquetas } from "@/lib/cotizador/model/rank";
 import type { Opcion, Renglon } from "@/lib/cotizador/model/types";
-import { precioUnitario, type PriceCtx } from "@/lib/cotizador/model/view";
+import { lineaRenglon, manualDisplay, precioUnitario, type PriceCtx } from "@/lib/cotizador/model/view";
+import { precioDisplayANeto } from "@/lib/pricing";
 import { buscarAction } from "./actions";
 
 const CONF_TONE = { alta: "green", media: "amber", baja: "red" } as const;
@@ -16,6 +18,7 @@ const ORIGEN: Record<Opcion["origen"], string> = {
   anterior: "revisión anterior",
   busqueda: "",
   manual: "agregado a mano",
+  kit: "kit/combo",
 };
 
 const TAG_TONE: Record<string, string> = {
@@ -27,22 +30,45 @@ const TAG_TONE: Record<string, string> = {
   "costo viejo": "bg-amber-100 text-amber-800",
 };
 
-export function RenglonCard({ n, renglon: r, ctx, onOps }: { n: number; renglon: Renglon; ctx: PriceCtx | null; onOps: (ops: Op[]) => void }) {
-  const [buscando, setBuscando] = useState(false);
-  const elegido = r.opciones.find((o) => o.codigo === r.elegido);
-  const subtotal = elegido && ctx ? (precioUnitario(elegido.costo, ctx) ?? 0) * r.cantidad : null;
+/** Acepta "1234.5", "1234,5" y "1.234,56". */
+function parsePrecio(raw: string): number | null {
+  const t = raw.replace(/[\s$]/g, "");
+  if (!t) return null;
+  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+export function RenglonCard({
+  n,
+  renglon: r,
+  ctx,
+  onOps,
+  adicionales,
+}: {
+  n: number;
+  renglon: Renglon;
+  ctx: PriceCtx | null;
+  onOps: (ops: Op[]) => void;
+  /** ids de los renglones adicionales que existen en la propuesta. */
+  adicionales: Set<string>;
+}) {
+  const [buscando, setBuscando] = useState<"opcion" | "adicional" | null>(null);
+  const linea = ctx ? lineaRenglon(r, ctx) : null;
+  const esAdicional = Boolean(r.adicional_de);
 
   return (
-    <section className={`rounded-lg border ${r.quitado ? "border-dashed border-zinc-300 opacity-60 dark:border-zinc-700" : "border-zinc-200 dark:border-zinc-800"}`}>
+    <section
+      className={`rounded-lg border ${r.quitado ? "border-dashed border-zinc-300 opacity-60 dark:border-zinc-700" : "border-zinc-200 dark:border-zinc-800"} ${esAdicional ? "ml-8 border-l-4 border-l-violet-300 dark:border-l-violet-800" : ""}`}
+    >
       <header className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 px-4 py-2 dark:border-zinc-800">
         <div className="flex min-w-0 flex-col">
           <span className="font-medium">
-            #{n} · “{r.texto_cliente}”
+            #{n} · {esAdicional ? <span className="text-violet-700 dark:text-violet-400">＋ {r.texto_cliente}</span> : <>“{r.texto_cliente}”</>}
           </span>
-          {r.interpretacion && <span className="text-xs text-zinc-500">{r.interpretacion}</span>}
+          {r.interpretacion && <span className="text-xs text-zinc-500">{r.interpretacion}{esAdicional && " · kit/combo"}</span>}
         </div>
         <div className="flex items-center gap-2 text-sm">
-          <Badge tone={CONF_TONE[r.confianza]}>confianza {r.confianza}</Badge>
+          {!esAdicional && <Badge tone={CONF_TONE[r.confianza]}>confianza {r.confianza}</Badge>}
           <label className="flex items-center gap-1">
             Cant.
             <input
@@ -58,10 +84,21 @@ export function RenglonCard({ n, renglon: r, ctx, onOps }: { n: number; renglon:
               className="w-20 rounded border border-zinc-300 px-1 py-0.5 text-right dark:border-zinc-700 dark:bg-zinc-900"
             />
           </label>
-          {subtotal !== null && !r.quitado && <span className="w-28 text-right font-medium">{formatMoney(subtotal)}</span>}
-          <button className="text-xs text-zinc-500 underline" onClick={() => onOps([{ op: r.quitado ? "restaurar" : "quitar", renglon: r.id }])}>
-            {r.quitado ? "volver a incluir" : "quitar"}
-          </button>
+          {linea && !r.quitado && (
+            <span className="w-28 text-right font-medium" title={linea.manual ? "Con precio fijado a mano" : "Con la lista elegida"}>
+              {formatMoney(linea.subtotal)}
+              {linea.manual && <span className="ml-1 text-xs text-violet-700">✎</span>}
+            </span>
+          )}
+          {esAdicional ? (
+            <button className="text-xs text-zinc-500 underline" onClick={() => onOps([{ op: "quitar_adicional", renglon: r.id }])}>
+              eliminar
+            </button>
+          ) : (
+            <button className="text-xs text-zinc-500 underline" onClick={() => onOps([{ op: r.quitado ? "restaurar" : "quitar", renglon: r.id }])}>
+              {r.quitado ? "volver a incluir" : "quitar"}
+            </button>
+          )}
         </div>
       </header>
 
@@ -132,33 +169,141 @@ export function RenglonCard({ n, renglon: r, ctx, onOps }: { n: number; renglon:
         {!r.opciones.length && <li className="px-4 py-3 text-sm text-zinc-500">No encontré productos equivalentes en el stock. Buscá uno a mano o pedíselo a la IA en el chat.</li>}
       </ul>
 
-      <div className="px-4 py-2">
+      {!r.quitado && r.elegido && <PrecioManual r={r} ctx={ctx} onOps={onOps} />}
+
+      {!esAdicional && !r.quitado && (r.kits?.length ?? 0) > 0 && (
+        <div className="border-t border-zinc-100 px-4 py-2 text-sm dark:border-zinc-800">
+          <p className="mb-1 text-xs font-medium text-violet-800 dark:text-violet-300">Kit / combo: ¿le ofrecés también…?</p>
+          <ul className="flex flex-col gap-1">
+            {r.kits!.map((k) => {
+              const id = adicionalId(r.id, k.opcion.codigo);
+              const on = adicionales.has(id);
+              const cant = cantidadAdicional(r.cantidad, k.cantidad_por_unidad);
+              const precio = ctx ? precioUnitario(k.opcion.costo, ctx) : null;
+              return (
+                <li key={k.opcion.codigo}>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={!cotizable(k.opcion) && !on}
+                      onChange={() =>
+                        onOps([on ? { op: "quitar_adicional", renglon: id } : { op: "agregar_adicional", base: r.id, opcion: k.opcion, cantidad: cant, kit_id: k.kit_id }])
+                      }
+                    />
+                    <span className="min-w-0 flex-1 truncate">
+                      {cant} × <span className="font-medium">{k.opcion.marca ?? "Sin marca"}</span> · {k.opcion.descripcion} <span className="font-mono text-xs text-zinc-500">{k.opcion.codigo}</span>
+                      {k.nota && <span className="text-xs text-zinc-500"> · {k.nota}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs text-zinc-500">
+                      {k.kit_nombre} · stock {formatNumber(k.opcion.stock)}
+                      {precio !== null && ` · ${formatMoney(precio)}`}
+                      {!cotizable(k.opcion) && " · sin costo"}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-4 border-t border-zinc-100 px-4 py-2 dark:border-zinc-800">
         {buscando ? (
           <Buscador
-            excluir={r.opciones.map((o) => o.codigo)}
+            excluir={buscando === "opcion" ? r.opciones.map((o) => o.codigo) : []}
+            titulo={buscando === "adicional" ? "Producto adicional (kit/combo): queda aprendido para la próxima" : undefined}
             onElegir={(o) => {
-              onOps([{ op: "agregar_opcion", renglon: r.id, opcion: o, elegir: true }]);
-              setBuscando(false);
+              onOps([
+                buscando === "opcion"
+                  ? { op: "agregar_opcion", renglon: r.id, opcion: o, elegir: true }
+                  : { op: "agregar_adicional", base: r.id, opcion: o, cantidad: r.cantidad, kit_id: null },
+              ]);
+              setBuscando(null);
             }}
-            onCerrar={() => setBuscando(false)}
+            onCerrar={() => setBuscando(null)}
           />
         ) : (
-          <button className="text-xs text-green-700 underline dark:text-green-500" onClick={() => setBuscando(true)}>
-            + buscar otra opción en el stock
-          </button>
+          <>
+            <button className="text-xs text-green-700 underline dark:text-green-500" onClick={() => setBuscando("opcion")}>
+              + buscar otra opción en el stock
+            </button>
+            {!esAdicional && !r.quitado && (
+              <button className="text-xs text-violet-700 underline dark:text-violet-400" onClick={() => setBuscando("adicional")} title="Agrega otro producto que el cliente seguramente necesite. El sistema lo recuerda y la próxima vez lo sugiere.">
+                + agregar adicional (kit/combo)
+              </button>
+            )}
+          </>
         )}
       </div>
     </section>
   );
 }
 
-function Buscador({ excluir, onElegir, onCerrar }: { excluir: string[]; onElegir: (o: Opcion) => void; onCerrar: () => void }) {
+function PrecioManual({ r, ctx, onOps }: { r: Renglon; ctx: PriceCtx | null; onOps: (ops: Op[]) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  if (!ctx) return null;
+  const elegido = r.opciones.find((o) => o.codigo === r.elegido);
+  const lista = elegido ? precioUnitario(elegido.costo, ctx) : null;
+  const actual = manualDisplay(r, ctx);
+  const linea = lineaRenglon(r, ctx);
+  const base = ctx.ivaModo === "iva_incluido" ? "con IVA" : "sin IVA";
+
+  const commit = (raw: string) => {
+    const v = parsePrecio(raw);
+    if (v === null) {
+      setError(null);
+      if (r.precio_manual != null) onOps([{ op: "precio", renglon: r.id, precio: null }]);
+      return;
+    }
+    if (!(v > 0)) {
+      setError("Precio inválido");
+      return;
+    }
+    setError(null);
+    if (v !== actual) onOps([{ op: "precio", renglon: r.id, precio: precioDisplayANeto(v, ctx.ivaModo, ctx.ivaPct) }]);
+  };
+
+  return (
+    <div className={`flex flex-wrap items-center gap-2 border-t border-zinc-100 px-4 py-2 text-xs dark:border-zinc-800 ${actual !== undefined ? "bg-violet-50/60 dark:bg-violet-950/30" : ""}`}>
+      <span className="font-medium text-zinc-600 dark:text-zinc-300">Precio de venta unitario ({base}):</span>
+      <input
+        key={`${r.precio_manual ?? ""}-${ctx.ivaModo}`}
+        defaultValue={actual === undefined ? "" : String(actual)}
+        placeholder={lista === null ? "—" : `lista: ${formatMoney(lista)}`}
+        inputMode="decimal"
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className="w-36 rounded border border-zinc-300 px-2 py-0.5 text-right text-sm dark:border-zinc-700 dark:bg-zinc-900"
+        aria-label="Fijar precio de venta unitario"
+      />
+      {actual !== undefined ? (
+        <>
+          <span className="rounded bg-violet-100 px-1 text-violet-800">precio fijo (no usa la lista)</span>
+          {lista !== null && <span className="text-zinc-500">lista: {formatMoney(lista)}</span>}
+          {linea && <span className={linea.bajoCosto ? "font-medium text-red-600" : "text-zinc-500"}>{linea.bajoCosto ? "⚠️ por debajo del costo" : `margen ${linea.margenPct.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}</span>}
+          <button className="text-zinc-500 underline" onClick={() => onOps([{ op: "precio", renglon: r.id, precio: null }])}>
+            volver a la lista
+          </button>
+        </>
+      ) : (
+        <span className="text-zinc-400">vacío = precio de la lista elegida</span>
+      )}
+      {error && <span className="text-red-600">{error}</span>}
+    </div>
+  );
+}
+
+function Buscador({ excluir, titulo, onElegir, onCerrar }: { excluir: string[]; titulo?: string; onElegir: (o: Opcion) => void; onCerrar: () => void }) {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<Opcion[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full flex-col gap-2">
+      {titulo && <p className="text-xs font-medium text-violet-800 dark:text-violet-300">{titulo}</p>}
       <form
         className="flex gap-2"
         onSubmit={(e) => {

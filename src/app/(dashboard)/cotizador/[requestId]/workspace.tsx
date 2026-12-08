@@ -137,6 +137,7 @@ function Editor({
   );
   const totales = useMemo(() => (ctx ? resumen(propuesta, ctx) : null), [propuesta, ctx]);
   const faltan = pendientes(propuesta);
+  const adicionales = useMemo(() => new Set(propuesta.renglones.filter((r) => r.adicional_de).map((r) => r.id)), [propuesta]);
 
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ block: "nearest" });
@@ -211,10 +212,10 @@ function Editor({
           </p>
         )}
         {propuesta.renglones.map((r, i) => (
-          <RenglonCard key={r.id} n={i + 1} renglon={r} ctx={ctx} onOps={apply} />
+          <RenglonCard key={r.id} n={i + 1} renglon={r} ctx={ctx} onOps={apply} adicionales={adicionales} />
         ))}
         <p className="text-xs text-zinc-500">
-          Al guardar, las opciones que dejaste en cada renglón quedan registradas como equivalentes entre marcas y la próxima vez aparecen solas. Si una no lo es, tocá ✕ en esa opción.
+          Al guardar, las opciones que dejaste en cada renglón quedan registradas como equivalentes entre marcas y la próxima vez aparecen solas. Si una no lo es, tocá ✕ en esa opción. Los adicionales (kit/combo) también se recuerdan y se pueden editar en Aprendizaje técnico → Kits/combos.
         </p>
       </div>
 
@@ -280,6 +281,8 @@ function Editor({
               </dl>
             )}
             {lista?.sinMargen && <p className="text-xs font-medium text-red-600">⚠️ {lista.nombre} es venta SIN MARGEN (al costo).</p>}
+            {totales && totales.manuales > 0 && <p className="text-xs text-violet-700">{totales.manuales} ítem(s) con precio fijado a mano (no usan la lista).</p>}
+            {totales && totales.bajoCosto > 0 && <p className="text-xs font-medium text-red-600">⚠️ {totales.bajoCosto} ítem(s) por debajo del costo.</p>}
             {sinStock > 0 && <p className="text-xs text-amber-700">{sinStock} ítem(s) sin stock suficiente: aclaralo en condiciones (plazo de entrega).</p>}
             {faltan.length > 0 && <p className="text-xs text-amber-700">Falta elegir producto en {faltan.length} renglón(es) (o quitalos).</p>}
             <button className={btn.primary} onClick={guardar} disabled={saving || !ctx || faltan.length > 0}>

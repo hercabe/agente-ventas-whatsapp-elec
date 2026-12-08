@@ -309,7 +309,8 @@ function tabla(p: Propuesta): string {
       const ops = r.opciones
         .map((o) => `${o.codigo === r.elegido ? "[ELEGIDO] " : ""}${o.codigo} ${o.marca ?? "?"} · ${o.descripcion} · stock ${o.stock} · costo ${o.costo ?? "s/c"}`)
         .join(" | ");
-      return `#${i + 1}${r.quitado ? " (QUITADO)" : ""} "${r.texto_cliente}" cant ${r.cantidad}${r.dudas ? ` · duda: ${r.dudas}` : ""}\n   opciones: ${ops || "(ninguna)"}`;
+      const extra = `${r.adicional_de ? " (ADICIONAL de kit/combo)" : ""}${r.precio_manual != null ? " (precio fijado a mano por el humano: no lo cambies)" : ""}`;
+      return `#${i + 1}${r.quitado ? " (QUITADO)" : ""}${extra} "${r.texto_cliente}" cant ${r.cantidad}${r.dudas ? ` · duda: ${r.dudas}` : ""}\n   opciones: ${ops || "(ninguna)"}`;
     })
     .join("\n");
 }
