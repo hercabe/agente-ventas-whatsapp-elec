@@ -6,6 +6,7 @@ import { ForbiddenError, requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMessage } from "@/lib/whatsapp/send";
 import { formatCuit, isValidCuit } from "@/lib/agent/qualification";
+import { FALLBACK_MIME, safeExtension, storageContentType } from "@/lib/media/safe-types";
 
 export type InboxState = { ok: boolean; message: string } | undefined;
 const fail = (e: unknown): InboxState => ({ ok: false, message: e instanceof ForbiddenError || e instanceof Error ? e.message : "Error inesperado" });
@@ -30,12 +31,13 @@ export async function sendHumanMessage(_: InboxState, fd: FormData): Promise<Inb
 
     let result;
     if (file instanceof File && file.size > 0) {
-      const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
-      const path = `${m.workspaceId}/${conv.id}/out-${Date.now()}.${ext}`;
-      const { error: upErr } = await admin.storage.from("wa-media").upload(path, await file.arrayBuffer(), { contentType: file.type || "application/octet-stream" });
+      const contentType = storageContentType(file.type);
+      if (contentType === FALLBACK_MIME) return { ok: false, message: "Tipo de archivo no admitido por WhatsApp (usá imagen, audio, video, PDF, Word, Excel, PowerPoint o texto)." };
+      const path = `${m.workspaceId}/${conv.id}/out-${Date.now()}.${safeExtension(contentType, file.name)}`;
+      const { error: upErr } = await admin.storage.from("wa-media").upload(path, await file.arrayBuffer(), { contentType });
       if (upErr) throw new Error(`No se pudo subir el archivo: ${upErr.message}`);
       const { data: signed } = await admin.storage.from("wa-media").createSignedUrl(path, 7 * 24 * 3600);
-      const mediaType = file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "document";
+      const mediaType = contentType.startsWith("image/") ? "image" : contentType.startsWith("audio/") ? "audio" : contentType.startsWith("video/") ? "video" : "document";
       result = await sendMessage(admin, {
         conversationId: conv.id,
         origin: "human",

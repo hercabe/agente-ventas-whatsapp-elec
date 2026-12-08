@@ -72,13 +72,47 @@ export function listPhoneNumbers(apiKey: string) {
 }
 
 /** Descarga media inbound. El link firmado sirve sin auth unos minutos; después requiere X-API-Key. */
-export async function downloadMedia(link: string, apiKey: string): Promise<{ bytes: ArrayBuffer; contentType: string | null }> {
+export class MediaTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`El archivo supera el máximo de ${Math.round(maxBytes / 1024 / 1024)} MB`);
+    this.name = "MediaTooLargeError";
+  }
+}
+
+export async function downloadMedia(link: string, apiKey: string, maxBytes: number): Promise<{ bytes: ArrayBuffer; contentType: string | null }> {
   let res = await fetch(link, { signal: AbortSignal.timeout(30_000) });
   if (res.status === 401 || res.status === 403 || res.status === 404) {
     res = await fetch(link, { headers: { "X-API-Key": apiKey }, signal: AbortSignal.timeout(30_000) });
   }
   if (!res.ok) throw new YCloudError(`Descarga de media falló: HTTP ${res.status}`, res.status, null, null, null);
-  return { bytes: await res.arrayBuffer(), contentType: res.headers.get("content-type") };
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel();
+    throw new MediaTooLargeError(maxBytes);
+  }
+  // Se lee por partes: si el servidor no declara el tamaño (o miente), se corta al pasar el máximo.
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (res.body) {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new MediaTooLargeError(maxBytes);
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  return { bytes: bytes.buffer, contentType: res.headers.get("content-type") };
 }
 
 export const YCLOUD_WEBHOOK_EVENTS = [
