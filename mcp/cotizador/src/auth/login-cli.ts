@@ -84,6 +84,24 @@ async function main() {
     const { error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message === "Invalid login credentials" ? "Email o contraseña incorrectos." : error.message);
   }
+
+  // Verificación en dos pasos (obligatoria para admin): si el usuario tiene la app de códigos
+  // configurada, se pide el código y la sesión guardada queda verificada (aal2).
+  const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+    const { data: factors, error: fErr } = await client.auth.mfa.listFactors();
+    if (fErr) throw fErr;
+    const code = (await ask("Código de 6 dígitos de tu app de verificación: ")).replace(/\s/g, "");
+    let ok = false;
+    for (const f of factors.totp) {
+      const { error: vErr } = await client.auth.mfa.challengeAndVerify({ factorId: f.id, code });
+      if (!vErr) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) throw new Error("Código de verificación incorrecto o vencido.");
+  }
   rl.close();
 
   const m = await resolveMembership(client);

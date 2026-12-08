@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { asService, asUser, createTestDb, createUser, expectError } from "./harness";
+import { asService, asUser, asUserAal1, createTestDb, createUser, expectError } from "./harness";
 
 let db: PGlite;
 let ws: string;
@@ -66,5 +66,37 @@ describe("core workspaces RLS", () => {
     );
     expect(msg).toMatch(/permission denied/);
     await asService(db, (tx) => tx.query("insert into audit_log (workspace_id, action) values ($1, 'x')", [ws]));
+  });
+});
+
+describe("MFA obligatorio para admin (aal2)", () => {
+  it("un admin sin segundo factor (aal1) no ve datos ni puede escribir configuración", async () => {
+    const seen = await asUserAal1(db, admin, (tx) => tx.query("select id from workspaces"));
+    expect(seen.rows).toHaveLength(0);
+    const upd = await asUserAal1(db, admin, (tx) => tx.query("update workspaces set name = 'X' where id = $1", [ws]));
+    expect(upd.affectedRows).toBe(0);
+    const ins = await expectError(
+      asUserAal1(db, admin, (tx) => tx.query("insert into workspace_members (workspace_id, user_id, role) values ($1, $2, 'admin')", [ws, outsider])),
+    );
+    expect(ins).toMatch(/row-level security/);
+  });
+
+  it("con aal2 el admin opera normalmente", async () => {
+    const seen = await asUser(db, admin, (tx) => tx.query("select id from workspaces"));
+    expect(seen.rows).toHaveLength(1);
+    const ok = await asUser(db, admin, (tx) => tx.query<{ ok: boolean }>("select is_member($1, '{admin}') as ok", [ws]));
+    expect(ok.rows[0].ok).toBe(true);
+  });
+
+  it("get_my_membership sigue devolviendo el rol con aal1 (la app lo usa para pedir el código)", async () => {
+    const r = await asUserAal1(db, admin, (tx) => tx.query<{ role: string }>("select role from get_my_membership()"));
+    expect(r.rows[0].role).toBe("admin");
+  });
+
+  it("vendedor y viewer no necesitan segundo factor", async () => {
+    for (const u of [vendedor, viewer]) {
+      const seen = await asUserAal1(db, u, (tx) => tx.query("select id from workspaces"));
+      expect(seen.rows).toHaveLength(1);
+    }
   });
 });

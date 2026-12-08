@@ -26,6 +26,7 @@ npm run cotizador:typecheck # typecheck del MCP (workspace npm aparte)
 npm run cotizador:login     # login del MCP con el usuario del dashboard
 
 npm run user:invite -- email@x.com vendedor [--password X]   # alta de usuarios + membresía
+npm run user:mfa-reset -- email@x.com                        # borra la verificación en 2 pasos (perdió el celular)
 npm run catalog:import -- archivo.csv                        # catálogo (stock + costos)
 npm run seed:pedidos -- [archivo.json]                       # pedidos de prueba para /cotizar
 npm run ycloud:connect -- --api-key K --phone +549… [--coexistence]   # API key cifrada + número + webhook firmado
@@ -59,6 +60,8 @@ Cuatro clientes en `src/lib/supabase/`:
 - `admin.ts` → **secret key, saltea RLS**. Solo para webhooks/jobs o tras `requireRole()` en una Server Action. Nunca en código cliente.
 
 `src/lib/auth.ts` es la Data Access Layer: `getCurrentUser()`, `getMembership()` (workspace + rol vía RPC `get_my_membership`), `requireRole(roles)` para Server Actions. Roles: `admin | vendedor | viewer` (matriz en el plan / BRIEF §17).
+
+**MFA obligatorio para admin (TOTP):** `is_member` solo reconoce una membresía `admin` si el JWT tiene `aal = 'aal2'` (migración `20261208000300_admin_mfa.sql`); con aal1 el admin no ve nada vía RLS/RPC. `get_my_membership` no lo exige (la app lo usa para redirigir). En la app, `getMembership()` manda al admin sin aal2 a `/auth/mfa` (activar con QR / ingresar código / agregar dispositivo) y `requireRole()` lo rechaza con `ForbiddenError`; regla pura en `src/lib/mfa.ts`. El MCP pide el código en `cotizador:login` y `resolveMembership` falla con un mensaje claro si un admin no tiene aal2. En tests de base, `asUser` usa aal2 por defecto y `asUserAal1` simula sesión sin segundo factor.
 
 RLS: toda tabla usa `public.is_member(workspace_id, roles[])`. Patrón: select = miembro; operación = `{admin,vendedor}`; configuración = `{admin}`. **Costos/markups/márgenes viven en tablas hermanas** (`product_costs`, `price_lists`, `quote_revision_internals`, `quote_item_internals`) con select `{admin,vendedor}`: el viewer y el bot nunca los ven. En funciones nuevas: `security definer` + `set search_path = ''` + `revoke execute ... from public, anon` + grant explícito (Postgres concede EXECUTE a PUBLIC por defecto).
 
