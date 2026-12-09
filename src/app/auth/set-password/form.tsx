@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { PASSWORD_MIN } from "@/lib/password-policy";
 import { setPassword } from "./actions";
 
 const input =
@@ -12,12 +13,13 @@ export function SetPasswordForm() {
     <form action={action} className="flex w-full flex-col gap-4">
       <label className="flex flex-col gap-1 text-sm">
         Nueva contraseña
-        <input name="password" type="password" required minLength={8} autoComplete="new-password" className={input} />
+        <input name="password" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Repetir contraseña
-        <input name="confirm" type="password" required minLength={8} autoComplete="new-password" className={input} />
+        <input name="confirm" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" className={input} />
       </label>
+      <p className="text-xs text-zinc-500">Mínimo {PASSWORD_MIN} caracteres, con letras y números. No uses una contraseña que ya uses en otro sitio.</p>
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}
       <button
         disabled={pending}

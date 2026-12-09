@@ -2,13 +2,14 @@
  * Invita (o crea) un usuario y lo agrega al workspace con un rol.
  *
  *   npm run user:invite -- persona@negocio.com vendedor
- *   npm run user:invite -- admin@negocio.com admin --password 'Secreta123'   # crea sin email (útil la 1ª vez / local)
+ *   npm run user:invite -- admin@negocio.com admin --password 'Cable2x2.5mm'   # crea sin email (útil la 1ª vez / local)
  *   Opcional: --workspace principal   (slug; por defecto el único workspace existente)
  *
  * La invitación usa el template "Invite user" de Supabase, que debe apuntar a:
  *   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/auth/set-password
  */
 import { adminClient, parseArgs } from "./_env";
+import { checkNewPassword } from "../src/lib/password-policy";
 
 const ROLES = ["admin", "vendedor", "viewer"] as const;
 type Role = (typeof ROLES)[number];
@@ -37,6 +38,8 @@ async function main() {
 
   let userId: string;
   if (typeof flags.password === "string") {
+    const problem = await checkNewPassword(flags.password, email);
+    if (problem) throw new Error(`Contraseña rechazada: ${problem}`);
     const { data, error } = await supabase.auth.admin.createUser({
       email,
       password: flags.password,
